@@ -1,10 +1,10 @@
 
-name: Build 88Jet88 APK from uploaded ZIP
+name: Build 88Jet88 Android APK
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main, master ]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,20 +17,43 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find project ZIP
+      - name: Extract updated project ZIP
         shell: bash
         run: |
-          ZIP_FILE="./88Jet88-android-cloud-build-fixed.zip"
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Project ZIP not found!"
-            exit 1
-          fi
-          mkdir -p source
-          unzip -q "$ZIP_FILE" -d source
-          test -f source/android/app/build.gradle
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath, Path
+          import shutil
+
+          archive = Path("88Jet88-android-cloud-build.zip")
+          if not archive.exists():
+              raise SystemExit("Project ZIP not found!")
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  name = item.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit("Unsafe ZIP path!")
+
+                  target = Path("source").joinpath(*path.parts)
+
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(item) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+
+          if not Path("source/android/app/build.gradle").exists():
+              raise SystemExit("Android project structure not found!")
+
+          print("Project extracted successfully.")
+          PY
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
@@ -58,6 +81,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: 88Jet88-android-apk
+          name: 88Jet88-android-v3.3.1
           path: source/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
