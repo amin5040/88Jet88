@@ -26,7 +26,8 @@ jobs:
           import shutil
 
           archive = Path("88Jet88-android-cloud-build.zip")
-          if not archive.exists():
+
+          if not archive.is_file():
               raise SystemExit("Project ZIP not found!")
 
           with zipfile.ZipFile(archive) as z:
@@ -39,17 +40,19 @@ jobs:
 
                   target = Path("source").joinpath(*path.parts)
 
-                  if item.is_dir():
+                  if name.endswith("/"):
                       target.mkdir(parents=True, exist_ok=True)
                   else:
                       target.parent.mkdir(parents=True, exist_ok=True)
-                      with z.open(item) as src, target.open("wb") as dst:
-                          shutil.copyfileobj(src, dst)
+                      with z.open(item) as src:
+                          with target.open("wb") as dst:
+                              shutil.copyfileobj(src, dst)
 
-          if not Path("source/android/app/build.gradle").exists():
-              raise SystemExit("Android project structure not found!")
+          if not Path("source/android/app/build.gradle").is_file():
+              raise SystemExit("Android project not found!")
 
-          print("Project extracted successfully.")
+          print("ZIP extracted successfully!")
+
           PY
 
       - name: Set up JDK 17
